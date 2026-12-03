@@ -27,7 +27,7 @@ The stack runs in Docker on a single small VPS that it **shares with other produ
 | **Airflow 3.4, LocalExecutor** | A handful of daily batch jobs doesn't need Celery/Redis. Tasks run inside the scheduler, saving ~1 GB RAM and two containers compared with the official compose file. |
 | **Hard memory/CPU limit on every container, no swap** | The server also hosts other production apps. Airflow's total budget is 2.9 GB RAM / 2.5 CPUs and cannot grow beyond it. |
 | **`oom_score_adj: 500`** | If the server ever runs out of memory, the kernel kills Airflow first, not the other applications. |
-| **UI bound to `127.0.0.1` + SSH tunnel** | No new port is opened in the firewall; the UI is only reachable by someone who can already SSH into the server. |
+| **UI and metadata DB bound to `127.0.0.1` + SSH tunnel** | No new port is opened in the firewall; the UI (and Postgres, e.g. for DBeaver) is only reachable by someone who can already SSH into the server. |
 | **No default credentials** | Every secret (DB password, Fernet key, JWT secret, admin password) comes from a server-only `.env`, generated randomly by `scripts/generate-env.sh`. |
 | **Container log rotation** | Docker logs capped at 3 × 10 MB per container, so logs can't fill the disk. |
 

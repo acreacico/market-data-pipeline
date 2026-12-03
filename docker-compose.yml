@@ -57,6 +57,9 @@ services:
       POSTGRES_USER: airflow
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: airflow
+    # localhost only: reachable from the server itself or through an SSH tunnel (e.g. DBeaver)
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-db-volume:/var/lib/postgresql/data
     healthcheck:
