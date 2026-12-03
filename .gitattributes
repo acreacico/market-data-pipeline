@@ -1,0 +1,2 @@
+# Keep Unix line endings (LF) everywhere: this code runs on a Linux server and in Docker
+* text=auto eol=lf
