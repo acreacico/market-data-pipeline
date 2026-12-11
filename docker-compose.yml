@@ -43,6 +43,10 @@ x-airflow-common: &airflow-common
     - ./config:/opt/airflow/config
     - ./plugins:/opt/airflow/plugins
   user: "${AIRFLOW_UID:-50000}:0"
+  # default: Airflow's own network (metadata Postgres); data-net: shared with the trading-db container
+  networks:
+    - default
+    - data-net
   oom_score_adj: 500
   logging: *default-logging
   restart: unless-stopped
@@ -153,3 +157,9 @@ services:
 
 volumes:
   postgres-db-volume:
+
+networks:
+  # Created once with `docker network create data-net` (owned by /srv/trading-db). Airflow reaches
+  # the trading database as host `trading-db`, port 5432; the metadata Postgres stays on `default` only.
+  data-net:
+    external: true
