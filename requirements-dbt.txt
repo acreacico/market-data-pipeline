@@ -1,0 +1,3 @@
+# Installed into the separate dbt virtualenv (/opt/airflow/dbt_venv), not into Airflow's environment.
+dbt-core==1.12.8
+dbt-postgres==1.11.0

@@ -20,7 +20,10 @@ x-logging: &default-logging
     max-file: "3"
 
 x-airflow-common: &airflow-common
-  image: ${AIRFLOW_IMAGE_NAME:-apache/airflow:3.4.0}
+  # Own image = official Airflow + Cosmos + dbt in a separate virtualenv (see Dockerfile).
+  # Rebuild after changing Dockerfile / requirements-*.txt: docker compose build
+  build: .
+  image: ${AIRFLOW_IMAGE_NAME:-market-data-pipeline-airflow:3.4.0-dbt1.12}
   env_file:
     - .env
   environment: &airflow-common-env

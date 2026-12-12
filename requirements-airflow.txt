@@ -1,0 +1,2 @@
+# Installed into Airflow's environment (constrained by the official Airflow constraints file).
+astronomer-cosmos==1.16.0
