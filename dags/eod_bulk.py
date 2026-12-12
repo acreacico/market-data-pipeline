@@ -13,7 +13,8 @@ Tasks:
 4. count_candidates    – unknown codes above the price/turnover thresholds; 0 → tasks 5–6 skipped.
 5. fetch_symbollist    – exchange symbol list (1 API call, reused for the day).
 6. new_companies       – insert new companies into companyref (active or rejected_type/_exchange/_currency).
-7. load_eod            – upsert the day's bars into tradingeodfact (changed rows only).
+7. load_eod            – upsert the day's bars into tradingeodfact (changed rows only); emits the asset
+                         tradingeodfact_<exchange>, which triggers eod_history.
 8. update_tffact       – refresh the D1 rows in companytffact.
 9. cleanup_raw         – drop stored answers/symbol lists older than 1 month.
 
@@ -23,14 +24,11 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import httpx
-import psycopg
-from airflow.sdk import Connection, dag, get_current_context, task
+from airflow.sdk import dag, get_current_context, task
 from airflow.sdk.exceptions import AirflowFailException
 
-EODHD_CONN_ID = "eodhd_api"            # HTTP connection, API key in the password field
-TRADING_CONN_ID = "trading_pg"         # trading database, user etl_writer
-TELEGRAM_CONN_ID = "telegram_alerts"   # login = chat id, password = bot token
-EXCHANGES = ["US", "XETRA", "PA"]      # EODHD bulk exchange codes; "US" covers all US venues
+from etl_common import EXCHANGES, connect_trading_db, eod_asset, eodhd_api_key, first_error_line, send_telegram
+
 SQL_DIR = Path(__file__).parent / "sql" / "eod_bulk"
 
 # New-company thresholds, in the exchange's own currency.
@@ -44,44 +42,22 @@ INCOMPLETE_BELOW = 0.90
 
 # ==================== helpers ====================
 
-def connect_trading_db():
-    """psycopg connection from the trading_pg Airflow connection (one transaction per `with` block)."""
-    db = Connection.get(TRADING_CONN_ID)
-    return psycopg.connect(host=db.host, port=db.port, dbname=db.schema, user=db.login, password=db.password)
-
-
 def rundate_of(context):
     """Trading day of a run as 'YYYY-MM-DD': the day before the run was due."""
     return str((context["dag_run"].run_after - timedelta(days=1)).date())
 
 
-def send_telegram(text):
-    """Best-effort alert: errors are logged, never raised (an alert must not fail a task)."""
-    try:
-        tg = Connection.get(TELEGRAM_CONN_ID)
-        response = httpx.post(
-            f"https://api.telegram.org/bot{tg.password}/sendMessage",
-            json={"chat_id": tg.login, "text": text},
-            timeout=30,
-        )
-        response.raise_for_status()
-    except Exception as error:
-        # Only the exception type: the message may contain the URL with the bot token.
-        print(f"Telegram alert could not be sent ({type(error).__name__})")
-
-
 def alert_on_failure(context):
     """on_failure_callback: runs once a task has failed for good (after its retries)."""
     ti = context["ti"]
-    error = str(context.get("exception") or "unknown error").splitlines()[0][:300]
     send_telegram(f"❌ {ti.dag_id} – rundate {rundate_of(context)}\n"
-                  f"Task {ti.task_id} failed: {error}\n"
+                  f"Task {ti.task_id} failed: {first_error_line(context)}\n"
                   f"Later days of this exchange wait until this day is fixed.")
 
 
 def download_and_store(exchange, rundate):
     """Download the bulk answer of one exchange/day and store it untouched (replaces an existing one)."""
-    api_key = Connection.get(EODHD_CONN_ID).password
+    api_key = eodhd_api_key()
     response = httpx.get(
         f"https://eodhd.com/api/eod-bulk-last-day/{exchange}",
         params={"api_token": api_key, "date": rundate, "filter": "extended", "fmt": "json"},
@@ -105,7 +81,7 @@ def download_and_store(exchange, rundate):
 
 def download_symbollist(exchange):
     """Download the exchange symbol list and store it under today's date (replaces today's one)."""
-    api_key = Connection.get(EODHD_CONN_ID).password
+    api_key = eodhd_api_key()
     response = httpx.get(
         f"https://eodhd.com/api/exchange-symbol-list/{exchange}",
         params={"api_token": api_key, "fmt": "json"},
@@ -289,7 +265,8 @@ def build_eod_bulk_dag(exchange):
                   f"({active} active, {len(inserted) - active} rejected)")
 
         # none_failed: also runs when the new-company branch was skipped.
-        @task(trigger_rule="none_failed")
+        # The asset event (on success) triggers eod_history, which loads the history of new companies.
+        @task(trigger_rule="none_failed", outlets=[eod_asset(exchange)])
         def load_eod():
             rundate = rundate_of(get_current_context())
             sql = (SQL_DIR / "load_eod.sql").read_text()
