@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from cosmos import DbtDag, ExecutionConfig, ProfileConfig, ProjectConfig, RenderConfig
+from cosmos.constants import InvocationMode
 from cosmos.profiles import PostgresUserPasswordProfileMapping
 
 from etl_common import EXCHANGES, alert_on_failure, eod_asset
@@ -28,9 +29,10 @@ dbt_trading = DbtDag(
             profile_args={"schema": "marts", "threads": 4},
         ),
     ),
-    execution_config=ExecutionConfig(dbt_executable_path=DBT_EXECUTABLE),
-    # dbt ls at parse time needs the executable too; it runs with a mock profile (no DB access).
-    render_config=RenderConfig(dbt_executable_path=DBT_EXECUTABLE),
+    # dbt lives in a separate virtualenv, so both the runs and the parse-time `dbt ls` (mock profile, no DB
+    # access) must call it as a subprocess; Cosmos defaults to in-process dbtRunner for rendering.
+    execution_config=ExecutionConfig(dbt_executable_path=DBT_EXECUTABLE, invocation_mode=InvocationMode.SUBPROCESS),
+    render_config=RenderConfig(dbt_executable_path=DBT_EXECUTABLE, invocation_mode=InvocationMode.SUBPROCESS),
     schedule=(eod_asset(EXCHANGES[0]) | eod_asset(EXCHANGES[1]) | eod_asset(EXCHANGES[2])),
     start_date=datetime(2026, 12, 14),
     catchup=False,
