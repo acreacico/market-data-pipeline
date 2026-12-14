@@ -10,7 +10,7 @@ WITH answers AS (
     WHERE r.eodhdcode = ANY(%(codes)s) AND r.httpstatus = 200 AND r.rowcnt > 0
     ORDER BY r.eodhdcode, r.loadtime DESC
 )
-INSERT INTO public.tradingeodfact AS t
+INSERT INTO core.tradingeodfact AS t
        (companyid, rundate, eodhdcode, openvalue, highvalue, lowvalue, closevalue, adjclosevalue, volume, source)
 SELECT
     c.companyid,
@@ -27,7 +27,7 @@ FROM answers a
 JOIN staging.eodticker b
   ON  b.eodhdcode = a.eodhdcode
   AND b.loadtime  = a.loadtime
-JOIN public.companyref c
+JOIN core.companyref c
   ON  c.eodhdcode = a.eodhdcode
   AND c.enddate IS NULL
 WHERE b.bardate >= %(start_date)s
@@ -40,7 +40,8 @@ ON CONFLICT (companyid, rundate) DO UPDATE SET
     closevalue    = EXCLUDED.closevalue,
     adjclosevalue = EXCLUDED.adjclosevalue,
     volume        = EXCLUDED.volume,
-    source        = EXCLUDED.source
+    source        = EXCLUDED.source,
+    updatetime    = now()
 WHERE (t.eodhdcode, t.openvalue, t.highvalue, t.lowvalue, t.closevalue, t.adjclosevalue, t.volume, t.source)
       IS DISTINCT FROM
       (EXCLUDED.eodhdcode, EXCLUDED.openvalue, EXCLUDED.highvalue, EXCLUDED.lowvalue, EXCLUDED.closevalue,

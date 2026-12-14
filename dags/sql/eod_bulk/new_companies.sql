@@ -8,7 +8,7 @@
 -- not yet in the symbol list are not stored and are re-checked on the next run.
 -- Params: %(exchange)s, %(rundate)s, %(min_price)s, %(min_turnover)s
 
-INSERT INTO public.companyref (companyname, ticker, eodhdcode, exchangecode, countrycode, currency, companytype, isin, enddate, endreason)
+INSERT INTO core.companyref (companyname, ticker, eodhdcode, exchangecode, countrycode, currency, companytype, isin, enddate, endreason)
 WITH
 w_accepted_exchanges (listexchange) AS (
     VALUES ('NYSE'), ('NYSE ARCA'), ('NASDAQ'), ('BATS'), ('XETRA'), ('PA')
@@ -47,7 +47,7 @@ LEFT JOIN w_accepted_exchanges we
   ON  we.listexchange = s.listexchange
 LEFT JOIN w_accepted_types wt
   ON  wt.type = s.type
-LEFT JOIN public.companyref c
+LEFT JOIN core.companyref c
   ON  c.eodhdcode = b.code || '.' || b.exchange           -- active or ended
 WHERE b.exchange = %(exchange)s
   AND b.rundate  = %(rundate)s

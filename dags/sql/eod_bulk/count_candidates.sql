@@ -4,7 +4,7 @@
 
 SELECT count(*)
 FROM staging.eodbulk b
-LEFT JOIN public.companyref c
+LEFT JOIN core.companyref c
   ON  c.eodhdcode = b.code || '.' || b.exchange           -- active or ended
 WHERE b.exchange = %(exchange)s
   AND b.rundate  = %(rundate)s

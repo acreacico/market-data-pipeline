@@ -63,7 +63,7 @@ def eod_history():
         with connect_trading_db() as conn:
             rows = conn.execute(sql, {"batch_size": BATCH_SIZE, "retry_after": RETRY_AFTER}).fetchall()
             remaining = conn.execute(
-                "SELECT count(*) FROM public.companyref WHERE enddate IS NULL AND tradingstartdate IS NULL"
+                "SELECT count(*) FROM core.companyref WHERE enddate IS NULL AND tradingstartdate IS NULL"
             ).fetchone()[0]
 
         codes = [eodhdcode for _companyid, eodhdcode in rows]

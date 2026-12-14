@@ -5,7 +5,7 @@
 -- Missing rows (new companies) are inserted. Returns (inserted, success) per company.
 -- Params: %(exchange)s, %(rundate)s   (doubled percent sign = literal LIKE wildcard)
 
-INSERT INTO public.companytffact AS t
+INSERT INTO core.companytffact AS t
        (companyid, timeframeid, firstbar, lastbar, barcnt, lastattempt, lastsuccess)
 SELECT
     c.companyid,
@@ -15,13 +15,13 @@ SELECT
     s.barcnt,
     now(),
     CASE WHEN d.companyid IS NOT NULL THEN now() END
-FROM public.companyref c
+FROM core.companyref c
 CROSS JOIN LATERAL (
     SELECT min(e.rundate)::timestamp AS firstbar, max(e.rundate)::timestamp AS lastbar, count(*) AS barcnt
-    FROM public.tradingeodfact e
+    FROM core.tradingeodfact e
     WHERE e.companyid = c.companyid
 ) s
-LEFT JOIN public.tradingeodfact d
+LEFT JOIN core.tradingeodfact d
   ON  d.companyid = c.companyid
   AND d.rundate   = %(rundate)s
 WHERE c.enddate IS NULL

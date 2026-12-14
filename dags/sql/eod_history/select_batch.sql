@@ -4,7 +4,7 @@
 -- Params: %(batch_size)s, %(retry_after)s (interval)
 
 SELECT c.companyid, c.eodhdcode
-FROM public.companyref c
+FROM core.companyref c
 WHERE c.enddate IS NULL
   AND c.tradingstartdate IS NULL
   AND NOT EXISTS (

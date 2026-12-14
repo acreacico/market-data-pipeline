@@ -1,11 +1,12 @@
 -- load_eod: upsert the bars dated rundate of active companies into tradingeodfact.
 -- Cleaning: prices rounded to 2 decimals; values that round to <= 0 or overflow numeric(12,2) become NULL
 -- (row kept); volume rounded to bigint. Existing rows are only updated when a value changed, so re-runs are
--- no-ops apart from EODHD's own revisions. atr_pctg is left untouched.
+-- no-ops apart from EODHD's own revisions. updatetime (default now() on insert) changes only with the data,
+-- so incremental dbt models see exactly the new and revised bars.
 -- Returns one row per inserted/updated bar: inserted = (xmax = 0).
 -- Params: %(exchange)s, %(rundate)s
 
-INSERT INTO public.tradingeodfact AS t
+INSERT INTO core.tradingeodfact AS t
        (companyid, rundate, eodhdcode, openvalue, highvalue, lowvalue, closevalue, adjclosevalue, volume, source)
 SELECT
     c.companyid,
@@ -19,7 +20,7 @@ SELECT
     round(b.volume)::bigint,
     'EODHD'
 FROM staging.eodbulk b
-JOIN public.companyref c
+JOIN core.companyref c
   ON  c.eodhdcode = b.code || '.' || b.exchange
   AND c.enddate IS NULL
 WHERE b.exchange = %(exchange)s
@@ -33,7 +34,8 @@ ON CONFLICT (companyid, rundate) DO UPDATE SET
     closevalue    = EXCLUDED.closevalue,
     adjclosevalue = EXCLUDED.adjclosevalue,
     volume        = EXCLUDED.volume,
-    source        = EXCLUDED.source
+    source        = EXCLUDED.source,
+    updatetime    = now()
 WHERE (t.eodhdcode, t.openvalue, t.highvalue, t.lowvalue, t.closevalue, t.adjclosevalue, t.volume, t.source)
       IS DISTINCT FROM
       (EXCLUDED.eodhdcode, EXCLUDED.openvalue, EXCLUDED.highvalue, EXCLUDED.lowvalue, EXCLUDED.closevalue,

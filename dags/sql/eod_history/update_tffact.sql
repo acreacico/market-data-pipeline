@@ -3,7 +3,7 @@
 -- Returns (inserted,) per company.
 -- Params: %(codes)s (text[])
 
-INSERT INTO public.companytffact AS t
+INSERT INTO core.companytffact AS t
        (companyid, timeframeid, firstbar, lastbar, barcnt, lastattempt, lastsuccess)
 SELECT
     c.companyid,
@@ -13,10 +13,10 @@ SELECT
     s.barcnt,
     now(),
     now()
-FROM public.companyref c
+FROM core.companyref c
 CROSS JOIN LATERAL (
     SELECT min(e.rundate)::timestamp AS firstbar, max(e.rundate)::timestamp AS lastbar, count(*) AS barcnt
-    FROM public.tradingeodfact e
+    FROM core.tradingeodfact e
     WHERE e.companyid = c.companyid
 ) s
 WHERE c.eodhdcode = ANY(%(codes)s)

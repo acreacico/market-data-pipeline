@@ -12,12 +12,12 @@ SELECT
      WHERE r.exchange = %(exchange)s
        AND r.rundate  = %(rundate)s)                                AS entries,
     (SELECT count(*)
-     FROM public.companyref c
+     FROM core.companyref c
      WHERE c.enddate IS NULL
        AND c.eodhdcode LIKE '%%.' || %(exchange)s)                  AS active,
     (SELECT count(*)
      FROM staging.eodbulk b
-     JOIN public.companyref c
+     JOIN core.companyref c
        ON  c.eodhdcode = b.code || '.' || b.exchange
        AND c.enddate IS NULL
      WHERE b.exchange = %(exchange)s

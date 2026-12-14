@@ -17,7 +17,7 @@ firstbar AS (
       AND b.loadtime  = a.loadtime
     GROUP BY a.eodhdcode
 )
-UPDATE public.companyref c
+UPDATE core.companyref c
 SET    tradingstartdate = f.startdate
 FROM   firstbar f
 WHERE  c.eodhdcode = f.eodhdcode

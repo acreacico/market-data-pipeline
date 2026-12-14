@@ -197,7 +197,7 @@ def build_eod_bulk_dag(exchange):
             if coverage < HOLIDAY_BELOW:
                 with connect_trading_db() as conn:
                     conn.execute(
-                        "UPDATE public.dateref SET holidayexchanges = array_append(holidayexchanges, %(ex)s) "
+                        "UPDATE core.dateref SET holidayexchanges = array_append(holidayexchanges, %(ex)s) "
                         "WHERE rundate = %(day)s AND NOT %(ex)s = ANY(holidayexchanges)",
                         {"ex": exchange, "day": rundate},
                     )
@@ -215,7 +215,7 @@ def build_eod_bulk_dag(exchange):
             # A trading day: undo a holiday mark left by an earlier (wrong) answer.
             with connect_trading_db() as conn:
                 conn.execute(
-                    "UPDATE public.dateref SET holidayexchanges = array_remove(holidayexchanges, %(ex)s) "
+                    "UPDATE core.dateref SET holidayexchanges = array_remove(holidayexchanges, %(ex)s) "
                     "WHERE rundate = %(day)s AND %(ex)s = ANY(holidayexchanges)",
                     {"ex": exchange, "day": rundate},
                 )
@@ -276,8 +276,8 @@ def build_eod_bulk_dag(exchange):
                 changed = conn.execute(sql, {"exchange": exchange, "rundate": rundate}).fetchall()
                 with_row, without_row = conn.execute(
                     "SELECT count(e.companyid), count(*) - count(e.companyid) "
-                    "FROM public.companyref c "
-                    "LEFT JOIN public.tradingeodfact e ON e.companyid = c.companyid AND e.rundate = %s "
+                    "FROM core.companyref c "
+                    "LEFT JOIN core.tradingeodfact e ON e.companyid = c.companyid AND e.rundate = %s "
                     "WHERE c.enddate IS NULL AND c.eodhdcode LIKE %s",
                     (rundate, f"%.{exchange}"),
                 ).fetchone()
