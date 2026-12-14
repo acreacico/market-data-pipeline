@@ -1,0 +1,14 @@
+version: 2
+
+models:
+  - name: eod
+    description: >
+      Daily bars (EOD) from 2022-01-01. Prices in the listing currency, 2 decimals; NULL = value rejected by the
+      load (≤ 0 or out of range). adjclose is EODHD's split/dividend adjustment as of the load day.
+    columns:
+      - name: companyid
+        description: core.companyref.companyid
+      - name: rundate
+        description: Trading day.
+      - name: updatetime
+        description: Last insert or change of the bar in core (drives the incremental weekly/monthly models).

@@ -45,3 +45,10 @@ def send_telegram(text):
 
 def first_error_line(context):
     return str(context.get("exception") or "unknown error").splitlines()[0][:300]
+
+
+def alert_on_failure(context):
+    """on_failure_callback: runs once a task has failed for good (after its retries)."""
+    ti = context["ti"]
+    send_telegram(f"❌ {ti.dag_id} – run {ti.run_id}\n"
+                  f"Task {ti.task_id} failed: {first_error_line(context)}")

@@ -1,0 +1,15 @@
+# Profile for manual runs (development, CI). Airflow does not use this file: Cosmos builds the prod
+# profile from the Airflow connection trading_pg_dbt (schema marts).
+# Connection values come from environment variables; nothing secret is stored here.
+trading:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('DBT_HOST', 'localhost') }}"
+      port: "{{ env_var('DBT_PORT', '5433') | as_number }}"
+      user: "{{ env_var('DBT_USER', 'dbt_runner') }}"
+      password: "{{ env_var('DBT_PASSWORD') }}"
+      dbname: "{{ env_var('DBT_DBNAME', 'trading') }}"
+      schema: "{{ env_var('DBT_SCHEMA', 'dbt_dev') }}"
+      threads: 4

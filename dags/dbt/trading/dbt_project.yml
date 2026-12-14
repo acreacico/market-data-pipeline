@@ -1,0 +1,19 @@
+# dbt project for the trading database: builds the consumption layer (schema marts) from core.
+# Target schema = output schema: prod (Airflow/Cosmos) writes to marts, dev to dbt_dev; no custom schemas.
+name: trading
+version: "1.0.0"
+config-version: 2
+profile: trading
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+target-path: target
+clean-targets: ["target", "dbt_packages", "logs"]
+
+models:
+  trading:
+    +materialized: view
+    marts:
+      +docs:
+        node_color: "#2f6f4f"

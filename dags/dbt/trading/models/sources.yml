@@ -1,0 +1,37 @@
+version: 2
+
+sources:
+  - name: core
+    description: System of record, loaded by the Airflow DAGs (eod_bulk_*, eod_history).
+    schema: core
+    tables:
+      - name: tradingeodfact
+        description: Daily bars (EOD), one row per company and trading day, from 2022-01-01.
+        # updatetime moves with every inserted or revised bar. Gaps of 3-4 days are normal
+        # (weekend + exchange holiday): the bulk loads run Tue-Sat for the previous trading day.
+        loaded_at_field: updatetime
+        freshness:
+          warn_after: {count: 4, period: day}
+          error_after: {count: 6, period: day}
+        columns:
+          - name: companyid
+            data_tests:
+              - not_null
+              - relationships:
+                  arguments:
+                    to: source('core', 'companyref')
+                    field: companyid
+          - name: rundate
+            data_tests:
+              - not_null
+
+      - name: companyref
+        description: Companies (tickers) of the universe; enddate set = not tracked any more.
+        columns:
+          - name: companyid
+            data_tests:
+              - unique
+              - not_null
+
+      - name: tradingm5fact
+        description: 5-minute bars (bar start, UTC).

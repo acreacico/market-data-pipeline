@@ -15,6 +15,11 @@ airflow.db
 airflow-webserver.pid
 standalone_admin_password.txt
 
+# dbt build output
+dags/dbt/*/target/
+dags/dbt/*/dbt_packages/
+dags/dbt/*/.user.yml
+
 # Python
 __pycache__/
 *.py[cod]

@@ -24,20 +24,14 @@ import httpx
 from airflow.sdk import dag, task
 from airflow.sdk.exceptions import AirflowFailException
 
-from etl_common import EXCHANGES, connect_trading_db, eod_asset, eodhd_api_key, first_error_line, send_telegram
+from etl_common import (EXCHANGES, alert_on_failure, connect_trading_db, eod_asset, eodhd_api_key,
+                        send_telegram)
 
 SQL_DIR = Path(__file__).parent / "sql" / "eod_history"
 
 BATCH_SIZE = 500
 RETRY_AFTER = "7 days"      # wait before asking again for a company whose answer was failed/empty
 START_DATE = "2022-01-01"   # bars before this date are not stored (tradingstartdate still uses them)
-
-
-def alert_on_failure(context):
-    """on_failure_callback: runs once a task has failed for good (after its retries)."""
-    ti = context["ti"]
-    send_telegram(f"❌ {ti.dag_id} – run {ti.run_id}\n"
-                  f"Task {ti.task_id} failed: {first_error_line(context)}")
 
 
 @dag(
