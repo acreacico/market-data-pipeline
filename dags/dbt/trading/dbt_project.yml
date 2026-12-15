@@ -11,6 +11,9 @@ test-paths: ["tests"]
 target-path: target
 clean-targets: ["target", "dbt_packages", "logs"]
 
+vars:
+  incremental_lookback: "3 days"   # see macros/ohlc_bars.sql
+
 models:
   trading:
     +materialized: view

@@ -35,3 +35,10 @@ sources:
 
       - name: tradingm5fact
         description: 5-minute bars (bar start, UTC).
+
+  - name: legacy
+    description: Timeframes migrated from Supabase, kept only to validate the dbt models (dropped afterwards).
+    schema: legacy
+    tables:
+      - name: tradingweeklyfact
+      - name: tradingmonthlyfact

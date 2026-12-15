@@ -12,3 +12,35 @@ models:
         description: Trading day.
       - name: updatetime
         description: Last insert or change of the bar in core (drives the incremental weekly/monthly models).
+
+  # weekly / monthly: open = first non-NULL open of the period, close/adjclose = last non-NULL value,
+  # volume = sum, tradingdays = number of daily bars, updatetime = newest updatetime of those bars.
+  - name: weekly
+    description: >
+      Weekly bars (Monday-Sunday) from eod, keyed by the Monday. The running week is included and rebuilt
+      nightly. Incremental: only weeks with changed daily bars are rebuilt (see macros/ohlc_bars.sql).
+    columns:
+      - name: companyid
+        data_tests: [not_null]
+      - name: rundate
+        description: Monday of the week (also when it was not a trading day).
+        data_tests:
+          - not_null
+          - is_period_start:
+              arguments:
+                period: week
+
+  - name: monthly
+    description: >
+      Monthly bars from eod, keyed by the 1st of the month. The running month is included and rebuilt nightly.
+      Incremental like weekly.
+    columns:
+      - name: companyid
+        data_tests: [not_null]
+      - name: rundate
+        description: First day of the month (also when it was not a trading day).
+        data_tests:
+          - not_null
+          - is_period_start:
+              arguments:
+                period: month
