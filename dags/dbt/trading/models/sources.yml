@@ -37,8 +37,10 @@ sources:
         description: 5-minute bars (bar start, UTC).
 
   - name: legacy
-    description: Timeframes migrated from Supabase, kept only to validate the dbt models (dropped afterwards).
+    description: >
+      Timeframes migrated from Supabase, kept only to validate the M5-based h1/m15 models (dropped afterwards).
+      Weekly/monthly were validated and dropped on 2026-12-16.
     schema: legacy
     tables:
-      - name: tradingweeklyfact
-      - name: tradingmonthlyfact
+      - name: tradingintraday1hfact
+      - name: tradingintraday15minfact

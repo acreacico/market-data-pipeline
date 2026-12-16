@@ -3,7 +3,6 @@
 -- by eod_recent_bars_consistent). Dates are relative to today so the "last 30 days" test window is exercised.
 
 CREATE SCHEMA core;
-CREATE SCHEMA legacy;
 
 CREATE TABLE core.companyref (
     companyid integer PRIMARY KEY,
@@ -37,11 +36,6 @@ CREATE TABLE core.tradingm5fact (
     volume      bigint    NOT NULL,
     source      text
 );
-
-CREATE TABLE legacy.tradingweeklyfact (companyid integer, yearweek date, openvalue numeric, highvalue numeric,
-    lowvalue numeric, closevalue numeric, volume bigint, tradingdayscnt integer);
-CREATE TABLE legacy.tradingmonthlyfact (companyid integer, yearmonth date, openvalue numeric, highvalue numeric,
-    lowvalue numeric, closevalue numeric, volume bigint, tradingdayscnt integer);
 
 INSERT INTO core.companyref VALUES (1, 'AAA.US', NULL), (2, 'BBB.US', current_date - 1);
 
