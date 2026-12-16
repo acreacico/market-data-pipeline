@@ -17,10 +17,16 @@ from etl_common import EXCHANGES, alert_on_failure, eod_asset
 
 DBT_PROJECT = Path(__file__).parent / "dbt" / "trading"
 DBT_EXECUTABLE = "/opt/airflow/dbt_venv/bin/dbt"
+# Written by scripts/deploy.sh (dbt parse). Present → the DAG is rendered from it (fast); missing → Cosmos falls
+# back to running `dbt ls` at every parse (~10 s).
+DBT_MANIFEST = DBT_PROJECT / "target" / "manifest.json"
 
 dbt_trading = DbtDag(
     dag_id="dbt_trading",
-    project_config=ProjectConfig(DBT_PROJECT),
+    project_config=ProjectConfig(
+        dbt_project_path=DBT_PROJECT,
+        manifest_path=DBT_MANIFEST if DBT_MANIFEST.exists() else None,
+    ),
     profile_config=ProfileConfig(
         profile_name="trading",
         target_name="prod",
@@ -29,7 +35,7 @@ dbt_trading = DbtDag(
             profile_args={"schema": "marts", "threads": 4},
         ),
     ),
-    # dbt lives in a separate virtualenv, so both the runs and the parse-time `dbt ls` (mock profile, no DB
+    # dbt lives in a separate virtualenv, so both the runs and a fallback parse-time `dbt ls` (mock profile, no DB
     # access) must call it as a subprocess; Cosmos defaults to in-process dbtRunner for rendering.
     execution_config=ExecutionConfig(dbt_executable_path=DBT_EXECUTABLE, invocation_mode=InvocationMode.SUBPROCESS),
     # Sources with tests or freshness become tasks too, so bad input stops the models that read it.

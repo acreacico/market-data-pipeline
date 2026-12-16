@@ -1,0 +1,66 @@
+# CI: the dbt project must parse, build and test against a throwaway Postgres (full + incremental run),
+# and the DAG files must be free of syntax errors / undefined names.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  dbt:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18.7-bookworm
+        env:
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: trading
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DBT_HOST: localhost
+      DBT_PORT: "5432"
+      DBT_USER: postgres
+      DBT_PASSWORD: ci
+      DBT_DBNAME: trading
+      DBT_SCHEMA: ci
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: ci
+      PGDATABASE: trading
+    defaults:
+      run:
+        working-directory: dags/dbt/trading
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements-dbt.txt
+      - name: Install dbt (same pins as the Airflow image)
+        run: pip install -r ../../../requirements-dbt.txt
+      - name: Create the stub trading database
+        run: psql -v ON_ERROR_STOP=1 -f ../../../ci/trading_db_stub.sql
+      - name: dbt parse
+        run: dbt parse --profiles-dir .
+      - name: dbt build (full)
+        run: dbt build --profiles-dir .
+      - name: Change one daily bar, dbt build (incremental)
+        run: |
+          psql -v ON_ERROR_STOP=1 -c "UPDATE core.tradingeodfact SET closevalue = closevalue + 1, volume = volume + 1, updatetime = now()
+                                      WHERE companyid = 1 AND rundate = (SELECT max(rundate) FROM core.tradingeodfact WHERE companyid = 1)"
+          dbt build --profiles-dir .
+      - name: Incremental result = fresh aggregation
+        run: psql -v ON_ERROR_STOP=1 -f ../../../ci/check_incremental.sql
+      - name: Analyses compile
+        run: dbt compile --profiles-dir . --select "resource_type:analysis"
+
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: ruff (syntax errors, undefined names, unused imports)
+        run: pipx run ruff check --select E9,F dags
