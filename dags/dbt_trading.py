@@ -3,7 +3,7 @@
 Builds schema marts as role dbt_runner (Airflow connection trading_pg_dbt). dbt runs from its own virtualenv
 (/opt/airflow/dbt_venv) so its dependencies never clash with Airflow's.
 
-Schedule: whenever an eod_bulk_<exchange> run has loaded tradingeodfact (same assets as eod_history).
+Schedule: whenever eod_bulk_<exchange> or eod_index has loaded tradingeodfact (asset-triggered).
 Models emit their own assets (Cosmos), so downstream DAGs can wait for e.g. marts.weekly.
 """
 from datetime import datetime, timedelta
@@ -35,7 +35,7 @@ dbt_trading = DbtDag(
     # Sources with tests or freshness become tasks too, so bad input stops the models that read it.
     render_config=RenderConfig(dbt_executable_path=DBT_EXECUTABLE, invocation_mode=InvocationMode.SUBPROCESS,
                                source_rendering_behavior=SourceRenderingBehavior.WITH_TESTS_OR_FRESHNESS),
-    schedule=(eod_asset(EXCHANGES[0]) | eod_asset(EXCHANGES[1]) | eod_asset(EXCHANGES[2])),
+    schedule=(eod_asset(EXCHANGES[0]) | eod_asset(EXCHANGES[1]) | eod_asset(EXCHANGES[2]) | eod_asset("INDX")),
     start_date=datetime(2026, 12, 14),
     catchup=False,
     max_active_runs=1,

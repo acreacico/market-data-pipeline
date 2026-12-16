@@ -16,15 +16,13 @@ Tasks:
                              companyref.tradingstartdate (first bar of the full history), companytffact D1.
 5. cleanup_raw             – drop answers older than 1 month.
 """
-import json
 from datetime import datetime, timedelta
 from pathlib import Path
 
-import httpx
 from airflow.sdk import dag, task
 from airflow.sdk.exceptions import AirflowFailException
 
-from etl_common import (EXCHANGES, alert_on_failure, connect_trading_db, eod_asset, eodhd_api_key,
+from etl_common import (EXCHANGES, alert_on_failure, connect_trading_db, eod_asset, fetch_store_eodticker,
                         send_telegram)
 
 SQL_DIR = Path(__file__).parent / "sql" / "eod_history"
@@ -69,54 +67,7 @@ def eod_history():
 
     @task
     def fetch_store_responses(codes):
-        with connect_trading_db() as conn:
-            stored = dict(conn.execute(
-                "SELECT DISTINCT ON (eodhdcode) eodhdcode, (httpstatus = 200 AND rowcnt > 0) "
-                "FROM raw.eodticker_response "
-                "WHERE eodhdcode = ANY(%s) AND loadtime > now() - %s::interval "
-                "ORDER BY eodhdcode, loadtime DESC",
-                (codes, RETRY_AFTER),
-            ).fetchall())
-
-        usable, failed, reused, downloaded_bytes = [], [], 0, 0
-        api_key = eodhd_api_key()
-
-        # autocommit: every stored answer survives a failure later in the loop; a task retry reuses them.
-        with connect_trading_db(autocommit=True) as conn, httpx.Client(timeout=120) as client:
-            for code in codes:
-                if code in stored:
-                    reused += 1
-                    (usable if stored[code] else failed).append(code)
-                    continue
-
-                response = client.get(f"https://eodhd.com/api/eod/{code}",
-                                      params={"api_token": api_key, "fmt": "json"})
-                if response.status_code == 402:
-                    raise AirflowFailException("EODHD: daily API limit reached (HTTP 402) - "
-                                               "clear the run tomorrow; stored answers are kept")
-                if response.status_code == 429 or response.status_code >= 500:
-                    response.raise_for_status()   # transient → task retry
-
-                try:
-                    body = response.json()
-                    response_json = response.text
-                except ValueError:   # e.g. 404 "Ticker Not Found." → stored as a JSON string
-                    body = None
-                    response_json = json.dumps(response.text[:1000])
-                rowcnt = len(body) if response.status_code == 200 and isinstance(body, list) else 0
-
-                conn.execute(
-                    "INSERT INTO raw.eodticker_response (eodhdcode, httpstatus, rowcnt, response) "
-                    "VALUES (%s, %s, %s, %s::jsonb)",
-                    (code, response.status_code, rowcnt, response_json),
-                )
-                downloaded_bytes += len(response.content)
-                (usable if rowcnt else failed).append(code)
-                if not rowcnt:
-                    print(f"  {code}: HTTP {response.status_code}, no bars: {response.text[:100]}")
-
-        print(f"{len(codes)} companies: {len(codes) - reused} downloaded ({downloaded_bytes / 1e6:,.1f} MB), "
-              f"{reused} reused; {len(usable)} usable, {len(failed)} failed/empty")
+        usable, failed = fetch_store_eodticker(codes, reuse_within=RETRY_AFTER)
         if failed:
             send_telegram(f"⚠️ eod_history: no EOD history for {len(failed)} active companies "
                           f"(retried after {RETRY_AFTER}): " + ", ".join(failed[:30])
