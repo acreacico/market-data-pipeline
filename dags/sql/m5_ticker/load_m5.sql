@@ -48,17 +48,24 @@ bars AS (
     WHERE b.bartime >= a.fromdate
       AND b.bartime <  a.todate + 1
       AND b.bartime >= %(start_date)s::date
+),
+clean AS (
+    SELECT *
+    FROM bars
+    WHERE num_nulls(open, high, low, close) = 0      -- least/greatest ignore NULLs
+      AND least(open, high, low, close) > 0
+      AND greatest(open, high, low, close) < 1e10
+      AND NOT (    open = high AND high = low AND low = close
+               AND coalesce(((bartime AT TIME ZONE 'UTC') AT TIME ZONE timezone)::time = closetime, false))
 )
+-- EODHD answers can repeat a timestamp (seen for indices: repeated close prints, a whole day twice); one bar per
+-- key, the one with the most volume, else ON CONFLICT fails ("cannot affect row a second time").
 INSERT INTO core.tradingm5fact AS t
        (companyid, rundatetime, eodhdcode, openvalue, highvalue, lowvalue, closevalue, volume, source)
-SELECT companyid, bartime, eodhdcode, open, high, low, close, volume, 'EODHD'
-FROM bars
-WHERE num_nulls(open, high, low, close) = 0      -- least/greatest ignore NULLs
-  AND least(open, high, low, close) > 0
-  AND greatest(open, high, low, close) < 1e10
-  AND NOT (    open = high AND high = low AND low = close
-           AND coalesce(((bartime AT TIME ZONE 'UTC') AT TIME ZONE timezone)::time = closetime, false))
-ORDER BY companyid, bartime     -- stable lock order
+SELECT DISTINCT ON (companyid, bartime)
+       companyid, bartime, eodhdcode, open, high, low, close, volume, 'EODHD'
+FROM clean
+ORDER BY companyid, bartime, volume DESC NULLS LAST     -- also the stable lock order
 ON CONFLICT (companyid, rundatetime) DO UPDATE SET
     eodhdcode  = EXCLUDED.eodhdcode,
     openvalue  = EXCLUDED.openvalue,
