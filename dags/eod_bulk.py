@@ -187,8 +187,8 @@ def build_eod_bulk_dag(exchange):
             # AirflowFailException = fail without retries: a retry would re-check the same stored answer.
             if not entries:
                 raise AirflowFailException(
-                    f"the stored answer is empty - EODHD problem? Check it, delete it in raw.eodbulk_response, "
-                    f"then clear this run.")
+                    "the stored answer is empty - EODHD problem? Check it, delete it in raw.eodbulk_response, "
+                    "then clear this run.")
 
             coverage = covered / max(active, 1)
             print(f"EODHD bulk {exchange} {rundate}: {entries} entries; {covered} of {active} active companies "

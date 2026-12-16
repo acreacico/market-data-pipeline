@@ -1,4 +1,4 @@
-# CI: the dbt project must parse, build and test against a throwaway Postgres (full + incremental run),
+﻿# CI: the dbt project must parse, build and test against a throwaway Postgres (full + incremental run),
 # and the DAG files must be free of syntax errors / undefined names.
 name: CI
 
@@ -34,7 +34,7 @@ jobs:
       run:
         working-directory: dags/dbt/trading
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
@@ -61,6 +61,6 @@ jobs:
   python:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: ruff (syntax errors, undefined names, unused imports)
         run: pipx run ruff check --select E9,F dags
