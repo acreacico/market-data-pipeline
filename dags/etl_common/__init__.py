@@ -21,6 +21,11 @@ def eod_asset(exchange):
     return Asset(name=f"tradingeodfact_{exchange}")
 
 
+def m5_asset():
+    """Asset updated by m5_ticker (task notify, after all chunks loaded); dbt_trading_intraday schedules on it."""
+    return Asset(name="tradingm5fact")
+
+
 def connect_trading_db(**kwargs):
     """psycopg connection from the trading_pg Airflow connection (one transaction per `with` block)."""
     db = Connection.get(TRADING_CONN_ID)

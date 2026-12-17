@@ -8,11 +8,12 @@ profile: trading
 model-paths: ["models"]
 macro-paths: ["macros"]
 test-paths: ["tests"]
+analysis-paths: ["analyses"]
 target-path: target
 clean-targets: ["target", "dbt_packages", "logs"]
 
 vars:
-  incremental_lookback: "3 days"   # see macros/ohlc_bars.sql
+  incremental_lookback: "3 days"   # see macros/ohlc_bars.sql and macros/intraday_bars.sql
 
 models:
   trading:

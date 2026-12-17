@@ -38,6 +38,7 @@ docker-compose.yml        Airflow stack (api-server, scheduler, dag-processor, p
 .env.example              all settings, documented; the real .env lives only on the server
 scripts/generate-env.sh   creates .env with random secrets
 dags/                     pipelines (DAGs)
+ddl/                      one-off schema changes of the trading database, run by its owner (dated)
 plugins/, config/         Airflow plugins and generated config (mounted into the containers)
 ```
 

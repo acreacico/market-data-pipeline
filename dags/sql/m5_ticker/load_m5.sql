@@ -5,7 +5,9 @@
 --   (US 16:00 New York, XETRA 17:30 Berlin, PA 17:30 Paris; local time, so DST is handled)
 --   only bars inside the requested window and from %(start_date)s on
 -- volume may be NULL (XETRA, older years). Unchanged bars are not touched; updatetime marks real changes.
--- Returns one row per inserted/updated bar: inserted = (xmax = 0).
+-- Returns one row per company with at least one clean bar: (eodhdcode, cleanbars, inserted, updated).
+-- A company missing from the result had no usable bar: EODHD sometimes answers with placeholder bars
+-- (all prices NULL, or ~0) for days before its real history starts.
 -- Params: %(codes)s, %(fromdates)s, %(todates)s (parallel arrays), %(start_date)s
 
 WITH
@@ -57,15 +59,20 @@ clean AS (
       AND greatest(open, high, low, close) < 1e10
       AND NOT (    open = high AND high = low AND low = close
                AND coalesce(((bartime AT TIME ZONE 'UTC') AT TIME ZONE timezone)::time = closetime, false))
-)
+),
 -- EODHD answers can repeat a timestamp (seen for indices: repeated close prints, a whole day twice); one bar per
 -- key, the one with the most volume, else ON CONFLICT fails ("cannot affect row a second time").
+unique_bars AS (
+    SELECT DISTINCT ON (companyid, bartime) *
+    FROM clean
+    ORDER BY companyid, bartime, volume DESC NULLS LAST
+),
+upserted AS (
 INSERT INTO core.tradingm5fact AS t
        (companyid, rundatetime, eodhdcode, openvalue, highvalue, lowvalue, closevalue, volume, source)
-SELECT DISTINCT ON (companyid, bartime)
-       companyid, bartime, eodhdcode, open, high, low, close, volume, 'EODHD'
-FROM clean
-ORDER BY companyid, bartime, volume DESC NULLS LAST     -- also the stable lock order
+SELECT companyid, bartime, eodhdcode, open, high, low, close, volume, 'EODHD'
+FROM unique_bars
+ORDER BY companyid, bartime                             -- stable lock order
 ON CONFLICT (companyid, rundatetime) DO UPDATE SET
     eodhdcode  = EXCLUDED.eodhdcode,
     openvalue  = EXCLUDED.openvalue,
@@ -79,4 +86,14 @@ WHERE (t.eodhdcode, t.openvalue, t.highvalue, t.lowvalue, t.closevalue, t.volume
       IS DISTINCT FROM
       (EXCLUDED.eodhdcode, EXCLUDED.openvalue, EXCLUDED.highvalue, EXCLUDED.lowvalue, EXCLUDED.closevalue,
        EXCLUDED.volume, EXCLUDED.source)
-RETURNING (xmax = 0) AS inserted
+RETURNING t.companyid, t.rundatetime, (xmax = 0) AS inserted
+)
+SELECT b.eodhdcode,
+       count(*)                                   AS cleanbars,
+       count(*) FILTER (WHERE u.inserted)         AS inserted,
+       count(*) FILTER (WHERE NOT u.inserted)     AS updated
+FROM unique_bars b
+LEFT JOIN upserted u
+  ON  u.companyid   = b.companyid
+  AND u.rundatetime = b.bartime
+GROUP BY b.eodhdcode

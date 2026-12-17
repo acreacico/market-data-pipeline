@@ -1,4 +1,4 @@
-﻿# CI: the dbt project must parse, build and test against a throwaway Postgres (full + incremental run),
+﻿# CI: the dbt project must parse, build and test against a throwaway Postgres (full + incremental run, daily and intraday),
 # and the DAG files must be free of syntax errors / undefined names.
 name: CI
 
@@ -48,10 +48,12 @@ jobs:
         run: dbt parse --profiles-dir .
       - name: dbt build (full)
         run: dbt build --profiles-dir .
-      - name: Change one daily bar, dbt build (incremental)
+      - name: Change one daily and one 5-minute bar, dbt build (incremental)
         run: |
           psql -v ON_ERROR_STOP=1 -c "UPDATE core.tradingeodfact SET closevalue = closevalue + 1, volume = volume + 1, updatetime = now()
                                       WHERE companyid = 1 AND rundate = (SELECT max(rundate) FROM core.tradingeodfact WHERE companyid = 1)"
+          psql -v ON_ERROR_STOP=1 -c "UPDATE core.tradingm5fact SET highvalue = highvalue + 50, volume = volume + 1, updatetime = now()
+                                      WHERE companyid = 3 AND rundatetime = (SELECT max(rundatetime) FROM core.tradingm5fact WHERE companyid = 3)"
           dbt build --profiles-dir .
       - name: Incremental result = fresh aggregation
         run: psql -v ON_ERROR_STOP=1 -f ../../../ci/check_incremental.sql

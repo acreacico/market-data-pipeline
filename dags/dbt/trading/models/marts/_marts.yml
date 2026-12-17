@@ -44,3 +44,41 @@ models:
           - is_period_start:
               arguments:
                 period: month
+
+  # Intraday chain m5 -> m15 -> h1, built after every m5_ticker load (DAG dbt_trading_intraday, tag intraday).
+  # Same aggregation rules as weekly/monthly; m5bars = number of 5-minute bars inside the bar.
+  # Tests read only the bars rebuilt in the last days (updatetime filter): the tables hold tens of millions of rows.
+  - name: m5
+    description: >
+      5-minute bars (bar start, UTC) from 2022-01-01, regular session only, cleaned by m5_ticker (2 decimals,
+      impossible prices and flat closing-auction prints dropped). volume may be NULL (XETRA, older years).
+      Refreshed per company about once a week.
+
+  - name: m15
+    description: >
+      15-minute bars from m5, keyed by the bar start (UTC, quarter-hour grid). Incremental: every company x UTC day
+      with a changed 5-minute bar is rebuilt (see macros/intraday_bars.sql).
+    columns:
+      - name: rundatetime
+        description: Bar start, UTC.
+        data_tests:
+          - is_on_grid:
+              arguments:
+                step_minutes: 15
+              config:
+                where: "updatetime > now() - interval '3 days'"
+
+  - name: h1
+    description: >
+      Hourly bars from m15, aligned to the session open in exchange local time: US 09:30-10:30, ..., 15:30-16:00
+      New York (the last hour is a half hour); XETRA/PA 09:00-10:00, ..., 17:00-17:30 local, closing auction
+      included. Keyed by the bar start in UTC. Incremental like m15.
+    columns:
+      - name: rundatetime
+        description: Bar start, UTC (on the half hour for US listings, on the hour for XETRA/PA).
+        data_tests:
+          - is_on_grid:
+              arguments:
+                step_minutes: 30
+              config:
+                where: "updatetime > now() - interval '3 days'"

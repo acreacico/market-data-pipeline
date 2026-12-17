@@ -8,6 +8,9 @@ company and night:
   back, down to the first trading day since START_DATE | otherwise nothing.
 So the weekly refresh, new companies and the backfill need no separate logic; once the history is complete the
 nightly queue holds only the companies whose week is due.
+Usable answer = at least one bar survives cleaning (EODHD pads days before its real history with NULL / ~0 bars).
+A backfill answer without one usable bar ends the backfill of that company (companytffact.historystart);
+any other request without one is retried after RETRY_AFTER.
 
 Tasks:
 1. select_requests  – the queue (max_requests, newest windows first), split into chunks; empty → rest skipped.
@@ -16,6 +19,7 @@ Tasks:
                       (reused within REUSE_WITHIN, so a retry costs no calls) → check format → one transaction:
                       tradingm5fact (cleaned, changed bars only) + companytffact M5.
 3. notify           – totals; one Telegram message listing failed/empty answers (skipped for RETRY_AFTER).
+                      Emits asset tradingm5fact (dbt_trading_intraday listens).
 4. cleanup_raw      – answers older than RETRY_AFTER (independent of the rest).
 """
 import json
@@ -26,7 +30,7 @@ import httpx
 from airflow.sdk import Param, dag, get_current_context, task
 from airflow.sdk.exceptions import AirflowFailException
 
-from etl_common import alert_on_failure, connect_trading_db, eodhd_api_key, send_telegram
+from etl_common import alert_on_failure, connect_trading_db, eodhd_api_key, m5_asset, send_telegram
 
 SQL_DIR = Path(__file__).parent / "sql" / "m5_ticker"
 
@@ -48,13 +52,12 @@ def unix_range(fromdate, todate):
 
 
 def fetch_store_m5(requests):
-    """Store the answer of every request in raw.m5ticker_response; returns {code: usable}."""
+    """Store the answer of every request in raw.m5ticker_response; returns {code: answered (HTTP 200)}."""
     with connect_trading_db() as conn:
         stored = {
-            (code, fromdate, todate): usable
-            for code, fromdate, todate, usable in conn.execute(
-                "SELECT DISTINCT ON (eodhdcode, fromdate, todate) eodhdcode, fromdate, todate, "
-                "       (httpstatus = 200 AND rowcnt > 0) "
+            (code, fromdate, todate): answered
+            for code, fromdate, todate, answered in conn.execute(
+                "SELECT DISTINCT ON (eodhdcode, fromdate, todate) eodhdcode, fromdate, todate, httpstatus = 200 "
                 "FROM raw.m5ticker_response "
                 "WHERE eodhdcode = ANY(%s) AND loadtime > now() - %s::interval "
                 "ORDER BY eodhdcode, fromdate, todate, loadtime DESC",
@@ -62,7 +65,7 @@ def fetch_store_m5(requests):
             ).fetchall()
         }
 
-    usable, downloaded_bytes, reused = {}, 0, 0
+    answered, downloaded_bytes, reused = {}, 0, 0
     api_key = eodhd_api_key()
 
     # autocommit: every stored answer survives a failure later in the loop.
@@ -70,7 +73,7 @@ def fetch_store_m5(requests):
         for code, fromdate, todate in requests:
             if (code, fromdate, todate) in stored:
                 reused += 1
-                usable[code] = stored[(code, fromdate, todate)]
+                answered[code] = stored[(code, fromdate, todate)]
                 continue
 
             ts_from, ts_to = unix_range(fromdate, todate)
@@ -98,13 +101,13 @@ def fetch_store_m5(requests):
                 (code, fromdate, todate, response.status_code, rowcnt, response_json),
             )
             downloaded_bytes += len(response.content)
-            usable[code] = rowcnt > 0
+            answered[code] = response.status_code == 200
             if not rowcnt:
                 print(f"  {code} {fromdate}..{todate}: HTTP {response.status_code}, no bars: {response.text[:100]}")
 
     print(f"{len(requests)} requests: {len(requests) - reused} downloaded ({downloaded_bytes / 1e6:,.1f} MB), "
-          f"{reused} reused; {sum(usable.values())} usable")
-    return usable
+          f"{reused} reused; {sum(answered.values())} answered with HTTP 200")
+    return answered
 
 
 @dag(
@@ -146,7 +149,7 @@ def m5_ticker():
     @task(max_active_tis_per_dagrun=2)
     def process_chunk(chunk):
         requests = [(code, date.fromisoformat(f), date.fromisoformat(t)) for code, f, t in chunk]
-        usable = fetch_store_m5(requests)
+        answered = fetch_store_m5(requests)
 
         params = {
             "codes": [r[0] for r in requests],
@@ -163,22 +166,35 @@ def m5_ticker():
 
         # One transaction: bars and their companytffact row change together.
         with connect_trading_db() as conn:
-            changed = conn.execute(read_sql("load_m5.sql"), params).fetchall()
-            conn.execute(read_sql("update_tffact.sql"),
-                         {"codes": params["codes"], "usable": [usable[c] for c in params["codes"]]})
+            loaded = conn.execute(read_sql("load_m5.sql"), params).fetchall()
+            usable = {code: cleanbars > 0 for code, cleanbars, _inserted, _updated in loaded}
+            tffact = conn.execute(read_sql("update_tffact.sql"), {
+                "codes": params["codes"],
+                "todates": params["todates"],
+                "answered": [answered[c] for c in params["codes"]],
+                "usable": [usable.get(c, False) for c in params["codes"]],
+            }).fetchall()
+        history_end = {code for code, _inserted, historyend in tffact if historyend}
 
-        inserted = sum(1 for row in changed if row[0])
-        print(f"tradingm5fact: {inserted} bars inserted, {len(changed) - inserted} updated")
-        return {"requests": len(requests), "inserted": inserted, "updated": len(changed) - inserted,
-                "failed": [f"{c} {f}..{t}" for c, f, t in chunk if not usable[c]]}
+        inserted = sum(row[2] for row in loaded)
+        updated = sum(row[3] for row in loaded)
+        print(f"tradingm5fact: {inserted} bars inserted, {updated} updated; "
+              f"{len(history_end)} history end(s) (EODHD has nothing older)")
+        return {"requests": len(requests), "inserted": inserted, "updated": updated,
+                "history_end": sorted(history_end),
+                "failed": [f"{c} {f}..{t}" for c, f, t in chunk if not usable.get(c) and c not in history_end]}
 
-    @task
+    # Runs only when every chunk succeeded; its asset event triggers the M15/H1 dbt models.
+    @task(outlets=[m5_asset()])
     def notify(results):
         results = list(results)
         failed = [item for r in results for item in r["failed"]]
+        history_end = [code for r in results for code in r["history_end"]]
         print(f"{sum(r['requests'] for r in results)} requests in {len(results)} chunks: "
               f"{sum(r['inserted'] for r in results)} bars inserted, {sum(r['updated'] for r in results)} updated, "
-              f"{len(failed)} failed/empty")
+              f"{len(history_end)} history end(s), {len(failed)} failed/empty")
+        for code in history_end:
+            print(f"  history end: {code}")
         for item in failed:
             print(f"  failed/empty: {item}")
         if failed:

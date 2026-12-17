@@ -1,8 +1,10 @@
 -- Stub of the trading database for CI: only the source tables/columns the dbt project reads, plus a few bars.
 -- Company 1 = active, two weeks across a month boundary; company 2 = ended, with an impossible bar (must be ignored
 -- by eod_recent_bars_consistent). Dates are relative to today so the "last 30 days" test window is exercised.
+-- M5: two full sessions of company 1 (US) and company 3 (XETRA), generated in exchange local time (DST-proof).
 
 CREATE SCHEMA core;
+CREATE SCHEMA legacy;
 
 CREATE TABLE core.companyref (
     companyid integer PRIMARY KEY,
@@ -33,11 +35,32 @@ CREATE TABLE core.tradingm5fact (
     highvalue   numeric(12,2) NOT NULL,
     lowvalue    numeric(12,2) NOT NULL,
     closevalue  numeric(12,2) NOT NULL,
-    volume      bigint    NOT NULL,
-    source      text
+    volume      bigint,
+    source      text,
+    updatetime  timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (companyid, rundatetime)
 );
 
-INSERT INTO core.companyref VALUES (1, 'AAA.US', NULL), (2, 'BBB.US', current_date - 1);
+-- Only so the analysis compare_legacy_intraday compiles against something real.
+CREATE TABLE legacy.tradingintraday15minfact (companyid integer, rundatetime timestamp, openvalue numeric,
+    highvalue numeric, lowvalue numeric, closevalue numeric, volume bigint);
+CREATE TABLE legacy.tradingintraday1hfact (companyid integer, rundatetime timestamp, openvalue numeric,
+    highvalue numeric, lowvalue numeric, closevalue numeric, volume bigint);
+
+INSERT INTO core.companyref VALUES (1, 'AAA.US', NULL), (2, 'BBB.US', current_date - 1), (3, 'CCC.XETRA', NULL);
+
+-- US 09:30-15:55 New York (78 bars), XETRA 09:00-17:30 Berlin (103 bars incl. the closing auction).
+-- Prices vary per bar so open/close order matters; volume NULL on one XETRA bar.
+INSERT INTO core.tradingm5fact
+       (companyid, rundatetime, eodhdcode, openvalue, highvalue, lowvalue, closevalue, volume, source, updatetime)
+SELECT x.companyid,
+       ((d + x.sessionopen + n * interval '5 minutes') AT TIME ZONE x.timezone) AT TIME ZONE 'UTC',
+       x.code, 100 + n, 101 + n + (n % 3), 99 + n - (n % 2), 100.5 + n, CASE WHEN x.companyid = 3 AND n = 7 THEN NULL ELSE 10 * n END,
+       'CI', TIMESTAMPTZ '2000-01-01 00:00:00+00'
+FROM (VALUES (1, 'AAA.US', 'America/New_York', interval '9 hours 30 minutes', 78),
+             (3, 'CCC.XETRA', 'Europe/Berlin', interval '9 hours', 103)) x (companyid, code, timezone, sessionopen, bars)
+CROSS JOIN (VALUES (current_date - 3), (current_date - 2)) dd (d)
+CROSS JOIN LATERAL generate_series(0, x.bars - 1) n;
 
 -- 10 weekdays ending yesterday; NULL open on the first day (open must come from the next day with an open).
 INSERT INTO core.tradingeodfact

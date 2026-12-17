@@ -2,7 +2,7 @@ version: 2
 
 sources:
   - name: core
-    description: System of record, loaded by the Airflow DAGs (eod_bulk_*, eod_history).
+    description: System of record, loaded by the Airflow DAGs (eod_bulk_*, eod_history, eod_index, m5_ticker).
     schema: core
     tables:
       - name: tradingeodfact
@@ -34,7 +34,9 @@ sources:
               - not_null
 
       - name: tradingm5fact
-        description: 5-minute bars (bar start, UTC).
+        description: >
+          5-minute bars (bar start, UTC), loaded by m5_ticker. updatetime moves with every inserted or revised bar
+          (BRIN index: the incremental m15 model filters on it).
 
   - name: legacy
     description: >
