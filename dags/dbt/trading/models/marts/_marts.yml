@@ -52,7 +52,7 @@ models:
     description: >
       5-minute bars (bar start, UTC) from 2022-01-01, regular session only, cleaned by m5_ticker (2 decimals,
       impossible prices and flat closing-auction prints dropped). volume may be NULL (XETRA, older years).
-      Refreshed per company about once a week.
+      Off-grid prints between bars (in core, see m5.sql) are left out. Refreshed per company about once a week.
 
   - name: m15
     description: >

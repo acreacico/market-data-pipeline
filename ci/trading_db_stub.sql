@@ -64,6 +64,12 @@ CROSS JOIN (VALUES (current_date - 3, TIMESTAMPTZ '2000-01-01 00:00:00+00'),
                    (current_date - 2, TIMESTAMPTZ '2000-02-01 00:00:00+00')) dd (d, loaded)
 CROSS JOIN LATERAL generate_series(0, x.bars - 1) n;
 
+-- An off-grid flat print between bars (EODHD delivers such): the m5 view must leave it out (m15_bar_size would fail).
+INSERT INTO core.tradingm5fact
+       (companyid, rundatetime, eodhdcode, openvalue, highvalue, lowvalue, closevalue, volume, source, updatetime)
+SELECT companyid, rundatetime + interval '94 seconds', eodhdcode, 999, 999, 999, 999, 0, 'CI', updatetime
+FROM core.tradingm5fact WHERE companyid = 1 ORDER BY rundatetime LIMIT 1;
+
 -- 10 weekdays ending yesterday; NULL open on the first day (open must come from the next day with an open).
 INSERT INTO core.tradingeodfact
        (companyid, rundate, eodhdcode, openvalue, highvalue, lowvalue, closevalue, adjclosevalue, volume, source, updatetime)
