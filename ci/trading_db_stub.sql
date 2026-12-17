@@ -56,10 +56,12 @@ INSERT INTO core.tradingm5fact
 SELECT x.companyid,
        ((d + x.sessionopen + n * interval '5 minutes') AT TIME ZONE x.timezone) AT TIME ZONE 'UTC',
        x.code, 100 + n, 101 + n + (n % 3), 99 + n - (n % 2), 100.5 + n, CASE WHEN x.companyid = 3 AND n = 7 THEN NULL ELSE 10 * n END,
-       'CI', TIMESTAMPTZ '2000-01-01 00:00:00+00'
+       'CI', dd.loaded
 FROM (VALUES (1, 'AAA.US', 'America/New_York', interval '9 hours 30 minutes', 78),
              (3, 'CCC.XETRA', 'Europe/Berlin', interval '9 hours', 103)) x (companyid, code, timezone, sessionopen, bars)
-CROSS JOIN (VALUES (current_date - 3), (current_date - 2)) dd (d)
+-- older day loaded a month earlier: outside the incremental lookback, so a run rebuilds it only if a bar changed
+CROSS JOIN (VALUES (current_date - 3, TIMESTAMPTZ '2000-01-01 00:00:00+00'),
+                   (current_date - 2, TIMESTAMPTZ '2000-02-01 00:00:00+00')) dd (d, loaded)
 CROSS JOIN LATERAL generate_series(0, x.bars - 1) n;
 
 -- 10 weekdays ending yesterday; NULL open on the first day (open must come from the next day with an open).
