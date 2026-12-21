@@ -100,7 +100,7 @@ re-serialize the DAGs and show any import errors.
 | **dbt in its own virtualenv inside a custom image** | dbt and Airflow pin conflicting libraries. Cosmos is installed against the official Airflow constraints and calls dbt from `/opt/airflow/dbt_venv`, so each can be upgraded on its own. The dbt project is mounted, not baked in: a model change only needs a `git pull`. |
 | **Raw layer before parsing** | Lets you re-run without new API calls, debug against the exact answer, and keep within the API's daily limits. |
 | **State-driven queues instead of date-driven backfills** | `eod_history` and `m5_ticker` work out what to fetch from the current state in the database, so new companies, refreshes, backfills and re-runs after failures all go through the same code path. |
-| **Least-privilege database roles** | Loads run as `etl_writer` and dbt as `dbt_runner`. Schema changes are dated scripts in `ddl/`, run by the owner role. |
+| **Least-privilege database roles** | `trading_owner` owns the schemas, loads run as `etl_writer`, dbt as `dbt_runner` (owner of `marts`), and `analyst_ro` only reads. The schema is in `ddl/baseline_schema.sql`, later changes are dated scripts next to it, run by the owner role. |
 | **BRIN index on `updatetime`** | The incremental intraday models filter on it. A BRIN index takes about 1 MB, compared with about 7 GB for a B-tree on a table of 260 million rows. |
 | **UI and metadata DB on `127.0.0.1`, reached through an SSH tunnel** | No new firewall port. Only someone who can already SSH into the server can reach them. |
 | **No default credentials** | Every secret comes from a server-only `.env`, generated randomly by `scripts/generate-env.sh`. API keys are stored as Airflow connections. |
@@ -113,7 +113,7 @@ dags/                       DAGs (one file each); etl_common/ holds shared helpe
 dags/sql/<dag>/             SQL run by the DAGs: format checks, loads, state queries
 dags/dbt/trading/           dbt project: sources, marts models, macros, generic and singular tests, analyses
 ci/                         stub warehouse and the incremental-equals-full check used by GitHub Actions
-ddl/                        dated, re-runnable schema changes of the trading database
+ddl/                        baseline_schema.sql (raw, staging, core, marts + roles) and dated, re-runnable changes since
 docker-compose.yml          Airflow stack (api-server, scheduler, dag-processor, metadata Postgres)
 Dockerfile                  Airflow + Cosmos image with an isolated dbt virtualenv
 scripts/                    generate-env.sh (random secrets), deploy.sh
